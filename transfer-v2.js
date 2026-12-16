@@ -67,6 +67,81 @@ $('blBankFormV26').onsubmit=e=>{e.preventDefault();if(!user||busy||$('blMain').h
 function blSmsBodyV26(b,amount){return [b.number,b.bank,b.owner,'Của AC '+amount.toLocaleString('vi-VN')+'đ'].join('\n');}
 window.blSmsV26=o=>{if(!user||busy||$('blMain').hidden)return;const phone=String(o.phone||'').trim();if(!/^0\d{9}$/.test(phone)){alert('Đơn chưa có số điện thoại hợp lệ (10 số).');return;}if(o.legacy){alert('Hãy phân loại tiền cũ thành COD và ship trước.');return;}const cod=Number(o.cod),ship=Number(o.ship),amount=cod+ship;if(!Number.isSafeInteger(cod)||!Number.isSafeInteger(ship)||cod<0||ship<0||!Number.isSafeInteger(amount)||amount<=0){alert('Kiểm tra lại tổng tiền COD + ship của đơn.');return;}const b=blBankReadV26();if(!b){alert('Chưa cài đặt ngân hàng. Hãy lưu thông tin rồi bấm CK lại.');blBankOpenV26();window.scrollTo(0,0);return;}const body=blSmsBodyV26(b,amount);window.location.href='sms:'+phone+'?body='+encodeURIComponent(body);};
 
+
+window.blBindCkV27=b=>{
+  b.classList.add('blCkV27');b.type='button';
+  b.title='Bấm để soạn SMS; giữ 5 giây để sửa ngân hàng';
+  b.setAttribute('aria-label','CK: bấm để nhắn tin, giữ 5 giây để sửa ngân hàng');
+  let timer=null, start=null, suppress=false;
+  const stop=()=>{clearTimeout(timer);timer=null;start=null;b.classList.remove('blCkHoldingV27');};
+  b.addEventListener('pointerdown',e=>{
+    if(b.disabled||!e.isPrimary||e.button!==0)return;
+    stop();suppress=false;start={id:e.pointerId,x:e.clientX,y:e.clientY};
+    b.classList.add('blCkHoldingV27');
+    try{b.setPointerCapture(e.pointerId);}catch(_){}
+    timer=setTimeout(()=>{
+      if(!start||!b.isConnected||b.disabled){stop();return;}
+      suppress=true;stop();
+      if(!user||busy||$('blMain').hidden)return;
+      blBankOpenV26();$('blBankFormV26').scrollIntoView({block:'start'});
+    },5000);
+  });
+  b.addEventListener('pointermove',e=>{if(start&&e.pointerId===start.id&&Math.hypot(e.clientX-start.x,e.clientY-start.y)>12){suppress=true;stop();}});
+  b.addEventListener('pointerup',stop);
+  b.addEventListener('pointercancel',()=>{suppress=true;stop();});
+  b.addEventListener('lostpointercapture',stop);
+  b.addEventListener('contextmenu',e=>e.preventDefault());
+  b.addEventListener('click',e=>{if(suppress&&e.detail!==0){e.preventDefault();e.stopImmediatePropagation();suppress=false;}},true);
+  return b;
+};
+
+window.blSwipeV27=(card,bar)=>{
+  const del=[...bar.querySelectorAll('button')].find(b=>b.textContent.trim()==='Xóa');
+  if(!del)return card;
+  const wrap=document.createElement('div');wrap.className='blSwipeV27';wrap.tabIndex=0;
+  wrap.setAttribute('aria-label','Đơn hàng: vuốt trái hoặc phím mũi tên trái để hiện nút Xóa');
+  const tray=document.createElement('div');tray.className='blSwipeTrayV27';
+  del.classList.add('blSwipeDeleteV27');del.type='button';del.tabIndex=-1;
+  // Keep the original delete handler, replace its visual label with an icon.
+  del.setAttribute('aria-label','Xóa đơn');del.title='Xóa đơn';
+  const ns='http://www.w3.org/2000/svg', icon=document.createElementNS(ns,'svg');
+  for(const [k,v] of Object.entries({viewBox:'0 0 24 24',width:'27',height:'27',fill:'none',stroke:'currentColor','stroke-width':'1.8','stroke-linecap':'round','stroke-linejoin':'round','aria-hidden':'true'}))icon.setAttribute(k,v);
+  const path=document.createElementNS(ns,'path');path.setAttribute('d','M3 6h18 M8 6V4h8v2 M5 6l1 15h12l1-15 M10 10v7 M14 10v7');icon.append(path);del.replaceChildren(icon);
+  tray.append(del);card.classList.add('blSwipeCardV27');wrap.append(tray,card);
+  let opened=false,start=null,drag=false,blocked=false,offset=0;
+  const WIDTH=78; let autoClose=null;
+  function move(x){offset=Math.max(-WIDTH,Math.min(0,x));card.style.transform='translateX('+offset+'px)';}
+  function settle(open){
+    clearTimeout(autoClose);autoClose=null;opened=open;drag=false;start=null;card.classList.remove('blSwipingV27');
+    if(open){if(window.blOpenSwipeV27&&window.blOpenSwipeV27!==close)window.blOpenSwipeV27();window.blOpenSwipeV27=close;}
+    else if(window.blOpenSwipeV27===close)window.blOpenSwipeV27=null;
+    wrap.classList.toggle('blSwipeOpenV27',open);del.tabIndex=open?0:-1;move(open?-WIDTH:0);
+  }
+  function close(){settle(false);}
+  function scheduleClose(){clearTimeout(autoClose);autoClose=setTimeout(close,3000);}
+  wrap.addEventListener('pointerdown',e=>{
+    if(!e.isPrimary||e.button!==0)return;
+    blocked=false;if(e.target.closest('button,a,input,textarea,select,label'))return;start={id:e.pointerId,x:e.clientX,y:e.clientY,offset};
+  });
+  wrap.addEventListener('pointermove',e=>{
+    if(!start||start.id!==e.pointerId)return;
+    const dx=e.clientX-start.x,dy=e.clientY-start.y;
+    if(!drag){if(Math.abs(dy)>10&&Math.abs(dy)>Math.abs(dx)){start=null;return;}if(Math.abs(dx)<12||Math.abs(dx)<=Math.abs(dy)*1.25)return;clearTimeout(autoClose);autoClose=null;drag=true;blocked=true;card.classList.add('blSwipingV27');try{wrap.setPointerCapture(e.pointerId);}catch(_){} }
+    move(start.offset+dx);
+  });
+  wrap.addEventListener('pointerup',e=>{if(!start||e.pointerId!==start.id)return;const wasDrag=drag;const target=wasDrag?offset<=-WIDTH/2:opened;settle(target);if(target)scheduleClose();});
+  wrap.addEventListener('pointercancel',()=>settle(false));
+  wrap.addEventListener('lostpointercapture',()=>{if(start)settle(false);});
+  wrap.addEventListener('click',e=>{if(blocked&&e.detail!==0){blocked=false;e.preventDefault();e.stopImmediatePropagation();return;}if(opened&&!e.target.closest('button,a'))close();},true);
+  // Let a deliberate new tap on the revealed delete button through.
+  del.addEventListener('pointerdown',()=>{blocked=false;clearTimeout(autoClose);autoClose=null;});
+  del.addEventListener('pointercancel',()=>{if(opened)scheduleClose();});
+  del.addEventListener('pointerup',()=>{if(opened)scheduleClose();});
+  del.addEventListener('click',close);
+  wrap.addEventListener('keydown',e=>{if(e.target!==wrap)return;if(e.key==='ArrowLeft'){e.preventDefault();settle(true);scheduleClose();del.focus();}else if(e.key==='ArrowRight'||e.key==='Escape'){e.preventDefault();close();}});
+  return wrap;
+};
+
 function clearUi(){blBankClearV26();blNewResetV25();$('blRenameForm').hidden=true;$('blRenameInput').value='';$('blRenameMsg').textContent='';$('blRenameAccount').textContent=''; $('blMain').hidden=true;$('blGate').hidden=false;$('blPassword').value='';$('blRecords').replaceChildren();$('blRecipient').replaceChildren();$('blPick').replaceChildren();$('blNote').textContent='';local.lock();}
 function startListeners(u,g){for(const [field,map] of [['senderId',sent],['recipientId',received]]){const q=query(collection(store,'transfers'),where(field,'==',u.uid));unsubs.push(onSnapshot(q,{includeMetadataChanges:true},s=>{if(g!==generation||user?.uid!==u.uid)return;const sending=field==='senderId';const ready=!s.metadata.fromCache&&!s.metadata.hasPendingWrites;const readyChanged=ready!==(sending?sentReady:inboxReady);const ids=new Set();for(const c of s.docChanges()){const id=c.doc.id;ids.add(id);if(c.type==='removed')map.delete(id);else map.set(id,c.doc.data());}if(sending)sentReady=ready;else inboxReady=ready;if(!sending&&ready)blNewSnapshotV25(u.uid);if(!ids.size&&!readyChanged)return;if(sending)syncDelivered(ids,readyChanged);blDrawSoonV24();},e=>{if(g!==generation)return;if(field==='senderId')sentReady=false;else inboxReady=false;notice(errorText(e));local.render();draw();}));}}
 $('blLogin').onsubmit=async e=>{e.preventDefault();const b=$('blLoginBtn');b.disabled=true;$('blLoginMsg').textContent='Đang đăng nhập...';try{let n=$('blUsername').value.trim().toLowerCase();if(!n.includes('@'))n+='@ship.local';await signInWithEmailAndPassword(auth,n,$('blPassword').value);$('blPassword').value='';}catch(e){$('blLoginMsg').textContent=errorText(e);}finally{b.disabled=false;}};
@@ -88,7 +163,7 @@ function blArchiveRestore(ids){if(!user||busy)return;const current=blArchiveV23(
 function eligible(){return local.snapshot().orders.filter(o=>o.date===$('blDate').value&&o.status==='pending'&&!o.legacy&&!lock(o));}
 function drawPick(){if(page!=='send')return;const root=$('blPick');root.replaceChildren();for(const o of eligible()){const l=el('label',undefined,'blpick');const c=document.createElement('input');c.type='checkbox';c.checked=chosen.has(key(o));c.disabled=busy;c.onchange=()=>{if(c.checked)chosen.add(key(o));else chosen.delete(key(o));};l.append(c,el('span',local.code(o.seq)+' · '+(o.phone||'Không SĐT')+' · '+(o.address||'')+' · COD '+money(o.cod)+' · Ship '+money(o.ship)));root.append(l);}if(!root.children.length)root.append(el('p','Không có đơn chưa giao đủ điều kiện. Đơn tiền cũ phải phân loại COD/ship trước.','note'));$('blSend').disabled=busy||!sentReady||!navigator.onLine||members.size<2;$('blSelectAll').disabled=busy;}
 function drawMembers(){const sel=$('blRecipient'), old=sel.value;sel.replaceChildren(new Option('Chọn người nhận',''));for(const [id,name] of members)if(id!==user?.uid)sel.add(new Option(memberName(id),id));if([...sel.options].some(o=>o.value===old))sel.value=old;}
-function draw(){if(!user)return;$('blInboxCount').textContent=String([...received.values()].filter(t=>t.status==='pending').length);$('blConnection').textContent=sentReady&&inboxReady&&navigator.onLine?'Đã kết nối':'Chưa đồng bộ';$('blExit').disabled=busy;for(const b of document.querySelectorAll('#blMenu button[data-bl-page]'))b.disabled=busy;if(page==='send'){ $('blSendFields').hidden=false;$('blRecords').replaceChildren();drawPick();return;} $('blSendFields').hidden=true;if(page==='home')return;const root=$('blRecords');root.replaceChildren();if(page==='balance'){drawBalance(root);return;}const map=page==='inbox'?received:sent;const ready=page==='inbox'?inboxReady:sentReady;if(!ready)root.append(el('p','Đang tải hoặc mất kết nối. Chưa xác nhận dữ liệu mới nhất.','note'));const archived=blArchiveV23();const hiddenIds=[...map.keys()].filter(id=>archived.has(id));if(hiddenIds.length)root.append(button('Khôi phục '+hiddenIds.length+' đơn đã xóa',()=>blArchiveRestore(hiddenIds)));const sorted=[...map.entries()].filter(([id])=>!archived.has(id)).sort((a,b)=>(b[1].createdAt?.seconds||0)-(a[1].createdAt?.seconds||0));for(const [id,t] of sorted){const o=t.order||{}, a=el('article'), from=page==='inbox';a.append(el('strong',(from?'Từ: ':'Đến: ')+memberName(from?t.senderId:t.recipientId)),el('div',statusText[t.status]||String(t.status),'status'),el('div',fmtDate(o.date)+' · '+(o.phone||'Không SĐT'),'phone'),el('div',o.address||'Chưa có địa chỉ','addr'),el('div','COD: '+money(o.cod)+' · Ship: '+money(o.ship),'breakdown'),el('div','Công người giao: '+money(o.payout)+' · Người bán: '+money(Number(o.ship||0)-Number(o.payout||0)),'note'));if(o.remindAt)a.append(el('div','Hẹn: '+new Date(o.remindAt).toLocaleString('vi-VN'),'reminder'));const bar=el('div',undefined,'row');if(from&&['accepted','pending'].includes(t.status)&&/^0\d{9}$/.test(o.phone||'')){const call=el('a','Gọi khách','call');call.href='tel:'+o.phone;bar.append(call);}if(from&&t.status==='pending'){bar.append(button('Nhận đơn',()=>change(id,'accepted'),''),button('Từ chối',()=>change(id,'rejected')));}if(from&&t.status==='accepted')bar.append(button('Đã giao',()=>change(id,'delivered'),''));if(from&&t.status==='accepted')bar.append(button('CK',()=>window.blSmsV26(o)));if(!from&&t.status==='pending')bar.append(button('Hủy chuyển',()=>change(id,'cancelled')));for(const b of bar.querySelectorAll('button'))b.disabled=busy||!ready||!navigator.onLine;if(['delivered','rejected','cancelled'].includes(t.status))bar.append(button('Xóa',()=>blArchiveHide(id),'danger'));a.append(bar);root.append(a);}if(!sorted.length)root.append(el('p','Chưa có đơn.','note'));}
+function draw(){if(!user)return;$('blInboxCount').textContent=String([...received.values()].filter(t=>t.status==='pending').length);$('blConnection').textContent=sentReady&&inboxReady&&navigator.onLine?'Đã kết nối':'Chưa đồng bộ';$('blExit').disabled=busy;for(const b of document.querySelectorAll('#blMenu button[data-bl-page]'))b.disabled=busy;if(page==='send'){ $('blSendFields').hidden=false;$('blRecords').replaceChildren();drawPick();return;} $('blSendFields').hidden=true;if(page==='home')return;const root=$('blRecords');root.replaceChildren();if(page==='balance'){drawBalance(root);return;}const map=page==='inbox'?received:sent;const ready=page==='inbox'?inboxReady:sentReady;if(!ready)root.append(el('p','Đang tải hoặc mất kết nối. Chưa xác nhận dữ liệu mới nhất.','note'));const archived=blArchiveV23();const hiddenIds=[...map.keys()].filter(id=>archived.has(id));if(hiddenIds.length)root.append(button('Khôi phục '+hiddenIds.length+' đơn đã xóa',()=>blArchiveRestore(hiddenIds)));const sorted=[...map.entries()].filter(([id])=>!archived.has(id)).sort((a,b)=>(b[1].createdAt?.seconds||0)-(a[1].createdAt?.seconds||0));for(const [id,t] of sorted){const o=t.order||{}, a=el('article'), from=page==='inbox';a.append(el('strong',(from?'Từ: ':'Đến: ')+memberName(from?t.senderId:t.recipientId)),el('div',statusText[t.status]||String(t.status),'status'),el('div',fmtDate(o.date)+' · '+(o.phone||'Không SĐT'),'phone'),el('div',o.address||'Chưa có địa chỉ','addr'),el('div','COD: '+money(o.cod)+' · Ship: '+money(o.ship),'breakdown'),el('div','Công người giao: '+money(o.payout)+' · Người bán: '+money(Number(o.ship||0)-Number(o.payout||0)),'note'));if(o.remindAt)a.append(el('div','Hẹn: '+new Date(o.remindAt).toLocaleString('vi-VN'),'reminder'));const bar=el('div',undefined,'row');if(from&&['accepted','pending'].includes(t.status)&&/^0\d{9}$/.test(o.phone||'')){const call=el('a','Gọi','call');call.href='tel:'+o.phone;bar.append(call);}if(from&&t.status==='pending'){bar.append(button('Nhận đơn',()=>change(id,'accepted'),''),button('Từ chối',()=>change(id,'rejected')));}if(from&&t.status==='accepted')bar.append(button('Đã giao',()=>change(id,'delivered'),''));if(from&&['accepted','delivered'].includes(t.status)&&/^0\d{9}$/.test(o.phone||''))bar.append(window.blBindCkV27(button('CK',()=>window.blSmsV26(o))));if(!from&&t.status==='pending')bar.append(button('Hủy chuyển',()=>change(id,'cancelled')));for(const b of bar.querySelectorAll('button'))b.disabled=busy||!ready||!navigator.onLine;if(['delivered','rejected','cancelled'].includes(t.status))bar.append(button('Xóa',()=>blArchiveHide(id),'danger'));a.append(bar);root.append(window.blSwipeV27(a,bar));}if(!sorted.length)root.append(el('p','Chưa có đơn.','note'));}
 function drawBalance(root){root.append(el('p','Dự kiến: nếu người giao thu đủ COD + ship, người giao giữ tiền công và trả phần còn lại cho người bán. Chưa tính các khoản đã thanh toán thực tế.','note'));if(!sentReady||!inboxReady){root.append(el('p','Chưa có dữ liệu được xác nhận từ máy chủ.','note'));return;}const sums=new Map();for(const [map,dir] of [[sent,1],[received,-1]])for(const t of map.values()){if(t.status!=='delivered')continue;const o=t.order||{},n=Number(o.cod)+Number(o.ship)-Number(o.payout);if(!Number.isSafeInteger(n)||n<0)continue;const id=dir===1?t.recipientId:t.senderId;sums.set(id,(sums.get(id)||0)+dir*n);}for(const [id,n] of sums){const a=el('article');a.append(el('strong',memberName(id)),el('div',n>=0?'Dự kiến họ trả bạn: '+money(n):'Dự kiến bạn trả họ: '+money(-n),'breakdown'));root.append(a);}if(!sums.size)root.append(el('p','Chưa có đơn chuyển đã giao.','note'));}
 async function change(id,status){if(busy||!navigator.onLine)return;if(['delivered','cancelled','rejected'].includes(status)&&!confirm('Xác nhận '+statusText[status].toLowerCase()+'?'))return;busy=true;draw();notice('Đang cập nhật...');try{await updateDoc(doc(store,'transfers',id),{status});notice('Đã cập nhật.');}catch(e){notice(errorText(e));}finally{busy=false;draw();}}
 $('blSend').onclick=async()=>{if(!user||busy||!sentReady||!navigator.onLine)return;const target=$('blRecipient').value;if(!target||target===user.uid||!members.has(target)){notice('Chọn người nhận.');return;}const orders=eligible().filter(o=>chosen.has(key(o)));if(!orders.length){notice('Chọn ít nhất một đơn.');return;}if(orders.length>8){notice('Tối đa 8 đơn mỗi lượt.');return;}let payout;try{if(!$('blPayout').value.trim())throw Error('Nhập tiền công mỗi đơn, có thể nhập 0.');payout=local.parseMoney($('blPayout').value);if(orders.some(o=>payout>o.ship))throw Error('Tiền công không được lớn hơn tiền ship của từng đơn.');}catch(e){notice(errorText(e));return;}if(!confirm('Chuyển '+orders.length+' đơn cho '+memberName(target)+'? Người nhận sẽ thấy SĐT, địa chỉ và số tiền của những đơn này.'))return;busy=true;draw();notice('Đang gửi...');try{const next=local.snapshot(),batch=writeBatch(store);for(const src of orders){const o=next.orders.find(x=>key(x)===key(src));if(!o||o.status!=='pending'||(o.transferId&&sent.has(o.transferId)&&['pending','accepted','delivered'].includes(sent.get(o.transferId).status)))throw Error('Một đơn không còn hợp lệ.');let id=o.transferId;if(!id||sent.has(id))id=doc(collection(store,'transfers')).id;o.transferId=id;const payload={date:o.date,seq:o.seq,phone:o.phone||'',address:o.address||'',cod:o.cod,ship:o.ship,payout,remindAt:o.remindAt||''};batch.set(doc(store,'transfers',id),{senderId:user.uid,recipientId:target,status:'pending',order:payload,createdAt:serverTimestamp()});}if(!local.save(next))throw Error('Không lưu được mã chuyển trên máy.');local.render();await batch.commit();chosen.clear();notice('Đã gửi '+orders.length+' đơn.');setPage('outbox');notice('Đã gửi '+orders.length+' đơn.');}catch(e){notice(errorText(e)+' Nếu mất kết nối, kiểm tra mục Đơn đã chuyển trước khi gửi lại.');}finally{busy=false;local.render();draw();}};
