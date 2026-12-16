@@ -115,10 +115,10 @@ window.blSwipeV27=(card,bar)=>{
   del.classList.add('blSwipeDeleteV27');del.type='button';del.tabIndex=-1;
   del.setAttribute('aria-label','Xóa đơn');del.title='Xóa đơn';
   const ns='http://www.w3.org/2000/svg', icon=document.createElementNS(ns,'svg');
-  for(const [k,v] of Object.entries({viewBox:'0 0 24 24',width:'27',height:'27',fill:'none',stroke:'currentColor','stroke-width':'1.8','stroke-linecap':'round','stroke-linejoin':'round','aria-hidden':'true'}))icon.setAttribute(k,v);
+  for(const [k,v] of Object.entries({viewBox:'0 0 24 24',width:'32',height:'32',fill:'none',stroke:'currentColor','stroke-width':'1.8','stroke-linecap':'round','stroke-linejoin':'round','aria-hidden':'true'}))icon.setAttribute(k,v);
   const path=document.createElementNS(ns,'path');path.setAttribute('d','M3 6h18 M8 6V4h8v2 M5 6l1 15h12l1-15 M10 10v7 M14 10v7');icon.append(path);del.replaceChildren(icon);
   tray.append(del);card.classList.add('blSwipeCardV27');wrap.append(tray,card);
-  const WIDTH=72;let opened=false,start=null,drag=false,blocked=false,offset=0,timer=null;
+  const WIDTH=96;let opened=false,start=null,drag=false,blocked=false,offset=0,timer=null;
   function stopTimer(){clearTimeout(timer);timer=null;}
   function move(x){offset=Math.max(-WIDTH,Math.min(0,x));card.style.transform='translate3d('+offset+'px,0,0)';}
   function settle(open){
@@ -133,7 +133,7 @@ window.blSwipeV27=(card,bar)=>{
   function down(e){
     if(!e.isPrimary||e.button!==0)return;
     blocked=false;
-    if(del.contains(e.target)){if(opened)stopTimer();return;}
+    if(del.contains(e.target)){if(opened){stopTimer();timer=setTimeout(close,8000);}return;}
     if(e.target.closest('input,textarea,select'))return;
     if(window.blOpenSwipeV27&&window.blOpenSwipeV27!==close)window.blOpenSwipeV27();
     stopTimer();start={id:e.pointerId,x:e.clientX,y:e.clientY,offset};drag=false;
@@ -143,7 +143,7 @@ window.blSwipeV27=(card,bar)=>{
     const dx=e.clientX-start.x,dy=e.clientY-start.y;
     if(!drag){
       if(Math.abs(dy)>9&&Math.abs(dy)>Math.abs(dx)){settle(opened);return;}
-      if(Math.abs(dx)<9||Math.abs(dx)<Math.abs(dy)*1.2||(!opened&&dx>0))return;
+      if(Math.abs(dx)<6||Math.abs(dx)<Math.abs(dy)*1.15||(!opened&&dx>0))return;
       drag=true;blocked=true;wrap.classList.add('blDraggingV29');card.classList.add('blSwipingV27');
       try{wrap.setPointerCapture(e.pointerId);}catch(_){}
     }
@@ -152,7 +152,7 @@ window.blSwipeV27=(card,bar)=>{
   function up(e){
     if(!start||start.id!==e.pointerId)return;
     const wasDrag=drag;
-    const target=wasDrag?offset<=-WIDTH/3:opened;
+    const target=wasDrag?(opened?offset<=-WIDTH+20:offset<=-16):opened;
     if(wasDrag){blocked=true;if(e.cancelable)e.preventDefault();}
     settle(target);
   }
